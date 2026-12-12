@@ -1,0 +1,2391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MochiPDF — Cozy Local PDF Compressor</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <style>
+    :root {
+      --paper: #FFFDF7;
+      --dot: rgba(38, 34, 30, 0.075);
+      --card: #FFFFFF;
+      --ink: #26221E;
+      --muted: #6C635A;
+      --border: #26221E;
+      --soft-line: #E6DDD0;
+      /* Crayon pastel studio palette */
+      --mint: #7BD4AE;
+      --mint-soft: #E4F8EE;
+      --coral: #FF8E7E;
+      --coral-soft: #FFEEEB;
+      --butter: #FFE07D;
+      --butter-soft: #FFF8DF;
+      --sky: #8AC2FF;
+      --sky-soft: #E8F3FF;
+      --lavender: #C7A6FF;
+      --lavender-soft: #F3ECFF;
+      --shadow-card: 5px 5px 0px #26221E;
+      --shadow-sm: 2.5px 2.5px 0px #26221E;
+    }
+
+    html.dark {
+      --paper: #181614;
+      --dot: rgba(245, 239, 230, 0.06);
+      --card: #231F1C;
+      --ink: #F5EFE6;
+      --muted: #AA9F93;
+      --border: #786D62;
+      --soft-line: #37312B;
+      --mint: #63BE96;
+      --mint-soft: rgba(99, 190, 150, 0.16);
+      --coral: #F28272;
+      --coral-soft: rgba(242, 130, 114, 0.16);
+      --butter: #ECC65F;
+      --butter-soft: rgba(236, 198, 95, 0.15);
+      --sky: #78AEEB;
+      --sky-soft: rgba(120, 174, 235, 0.16);
+      --lavender: #B493F2;
+      --lavender-soft: rgba(180, 147, 242, 0.16);
+      --shadow-card: 5px 5px 0px #0B0908;
+      --shadow-sm: 2.5px 2.5px 0px #0B0908;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--paper);
+      color: var(--ink);
+      min-height: 100vh;
+      transition: background-color 0.25s ease, color 0.25s ease;
+      background-image:
+        radial-gradient(var(--dot) 1.25px, transparent 1.25px),
+        radial-gradient(circle at 10% 12%, rgba(255, 224, 125, 0.26), transparent 34%),
+        radial-gradient(circle at 90% 16%, rgba(123, 212, 174, 0.24), transparent 36%),
+        radial-gradient(circle at 82% 88%, rgba(199, 166, 255, 0.20), transparent 36%),
+        radial-gradient(circle at 14% 86%, rgba(255, 142, 126, 0.18), transparent 34%);
+      background-size: 22px 22px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+    }
+
+    .sketch-card {
+      background-color: var(--card);
+      border: 2px solid var(--border);
+      box-shadow: var(--shadow-card);
+    }
+
+    .sketch-btn {
+      border: 2px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.16s ease, background-color 0.16s ease;
+    }
+
+    .sketch-btn:hover:not(:disabled) {
+      transform: translate(-1.5px, -1.5px);
+      box-shadow: 4px 4px 0px var(--border);
+    }
+
+    .sketch-btn:active:not(:disabled) {
+      transform: translate(2px, 2px);
+      box-shadow: 0px 0px 0px var(--border);
+    }
+
+    .sketch-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .logo-badge {
+      background: linear-gradient(135deg, var(--butter) 0%, #FFD066 100%);
+      border: 2px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      color: #26221E;
+      animation: cozyFloat 4.4s ease-in-out infinite;
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .logo-badge:hover {
+      transform: rotate(-8deg) scale(1.08);
+    }
+
+    .drop-area {
+      background: linear-gradient(145deg, var(--butter-soft) 0%, var(--coral-soft) 52%, var(--mint-soft) 100%);
+      border: 2.5px dashed var(--border);
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease, border-style 0.2s ease;
+    }
+
+    .drop-area:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .drop-area.drag-active {
+      transform: scale(1.022);
+      border-style: solid;
+      box-shadow: var(--shadow-card);
+    }
+
+    .drop-area.drag-active .icon-bob {
+      transform: scale(1.12) rotate(-6deg);
+    }
+
+    .drop-area.drag-active .sticker-dot {
+      transform: scale(1.45) rotate(25deg);
+    }
+
+    .sticker-dot {
+      transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    /* Color-coded crayon presets */
+    .preset-pill {
+      background-color: var(--card);
+      border: 2px solid var(--soft-line);
+      color: var(--ink);
+      transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .preset-pill:hover {
+      border-color: var(--border);
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .preset-pill[data-preset="balanced"].active {
+      background-color: var(--sky-soft);
+      border-color: var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .preset-pill[data-preset="print"].active {
+      background-color: var(--lavender-soft);
+      border-color: var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .preset-pill[data-preset="small"].active {
+      background-color: var(--butter-soft);
+      border-color: var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .alpha-bar {
+      background-color: var(--coral-soft);
+      border: 2px solid var(--soft-line);
+      transition: border-color 0.2s ease, transform 0.18s ease;
+    }
+
+    .alpha-bar:hover {
+      border-color: var(--border);
+    }
+
+    .toggle-pill {
+      width: 42px;
+      height: 24px;
+      border-radius: 999px;
+      border: 2px solid var(--border);
+      background-color: var(--soft-line);
+      position: relative;
+      transition: background-color 0.2s ease;
+      flex-shrink: 0;
+    }
+
+    .toggle-pill[data-on="true"] {
+      background-color: var(--mint);
+    }
+
+    .toggle-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      background-color: var(--card);
+      border: 1.5px solid var(--border);
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .toggle-pill[data-on="true"] .toggle-dot {
+      transform: translateX(18px);
+    }
+
+    .step-chip {
+      border: 1.5px solid var(--soft-line);
+      background-color: var(--card);
+      color: var(--muted);
+      transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .step-chip.active {
+      border-color: var(--border);
+      background-color: var(--butter-soft);
+      color: var(--ink);
+      box-shadow: 2px 2px 0px var(--border);
+      transform: translateY(-1px);
+    }
+
+    .step-chip.done {
+      border-color: var(--border);
+      background-color: var(--mint-soft);
+      color: var(--ink);
+    }
+
+    .recompress-chip {
+      border: 1.5px solid var(--border);
+      background-color: var(--card);
+      transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.15s ease;
+    }
+
+    .recompress-chip:hover {
+      transform: translateY(-1.5px);
+    }
+
+    .recompress-chip.current {
+      background-color: var(--butter);
+      color: #26221E;
+      box-shadow: 1.5px 1.5px 0px var(--border);
+    }
+
+    .target-pill {
+      border: 1.5px solid var(--soft-line);
+      background-color: var(--card);
+      color: var(--muted);
+      transition: all 0.16s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .target-pill:hover {
+      border-color: var(--border);
+      color: var(--ink);
+      transform: translateY(-1px);
+    }
+
+    .target-pill.active {
+      border-color: var(--border);
+      background-color: var(--mint-soft);
+      color: var(--ink);
+      box-shadow: 2px 2px 0px var(--border);
+    }
+
+    .compare-stage {
+      position: relative;
+      overflow: hidden;
+      user-select: none;
+      touch-action: none;
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      background-color: #FFFFFF;
+    }
+
+    .compare-handle {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background-color: var(--coral);
+      cursor: ew-resize;
+      z-index: 10;
+    }
+
+    .compare-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      background-color: var(--butter);
+      border: 2px solid var(--border);
+      box-shadow: 2px 2px 0px var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 900;
+      color: #26221E;
+    }
+
+    @keyframes cozyFloat {
+      0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
+      50% { transform: translateY(-3.5px) rotate(1.5deg); }
+    }
+
+    @keyframes softBob {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-4px); }
+    }
+
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.95) translateY(8px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    @keyframes crayonStripes {
+      0% { background-position: 0 0; }
+      100% { background-position: 42px 0; }
+    }
+
+    @keyframes confettiPop {
+      0% { opacity: 1; transform: translate(0, 0) scale(1) rotate(0deg); }
+      100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.45) rotate(var(--rot)); }
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.7; }
+    }
+
+    .icon-bob {
+      animation: softBob 3.2s ease-in-out infinite;
+      transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .pop-in {
+      animation: popIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    .pulse-dot {
+      animation: pulseDot 2.4s ease-in-out infinite;
+    }
+
+    .progress-crayon {
+      background-image: repeating-linear-gradient(
+        -45deg,
+        var(--mint),
+        var(--mint) 10px,
+        var(--butter) 10px,
+        var(--butter) 20px,
+        var(--coral) 20px,
+        var(--coral) 30px
+      );
+      background-size: 42px 42px;
+      animation: crayonStripes 0.85s linear infinite;
+    }
+
+    .confetti-piece {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      border: 1.5px solid var(--border);
+      pointer-events: none;
+      animation: confettiPop 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .modal-backdrop {
+      background-color: rgba(20, 17, 14, 0.52);
+      backdrop-filter: blur(4px);
+    }
+
+    .text-muted { color: var(--muted); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+      .progress-crayon { animation: none !important; }
+    }
+  </style>
+</head>
+<body class="antialiased flex flex-col min-h-screen">
+  <!-- Playful Minimal Top Bar -->
+  <header class="w-full max-w-2xl mx-auto px-4 pt-5 pb-2 flex flex-wrap items-center justify-between gap-2.5 relative">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div aria-label="M Logo" class="logo-badge w-11 h-11 rounded-2xl shrink-0 flex items-center justify-center font-black text-xl select-none cursor-default">
+        M
+      </div>
+      <div class="flex flex-col items-start gap-1">
+        <div class="font-extrabold text-lg leading-none tracking-tight">MochiPDF</div>
+        <div class="inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-lg border-2 text-[11px] font-bold leading-none" style="background-color: var(--sky-soft); border-color: var(--border); box-shadow: var(--shadow-sm);">
+          Developed by Murtaza Mehraj
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <!-- Interactive 0-Uploads RAM Monitor Pill -->
+      <button id="ramPillBtn" type="button" aria-expanded="false" aria-controls="ramPopover" class="sketch-btn inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full" style="background-color: var(--mint-soft);">
+        <span class="w-2 h-2 rounded-full pulse-dot" style="background-color: var(--mint);"></span>
+        <span>0 Uploads</span>
+      </button>
+
+      <!-- Cozy Chime Sound Toggle -->
+      <button id="soundBtn" type="button" aria-label="Toggle cozy chimes" title="Toggle cozy sounds" class="sketch-btn p-2 rounded-xl" style="background-color: var(--card);">
+        <i id="soundIcon" data-lucide="volume-2" class="w-4 h-4"></i>
+      </button>
+
+      <!-- Theme Toggle -->
+      <button id="themeBtn" type="button" aria-label="Toggle theme" title="Switch Day / Night" class="sketch-btn p-2 rounded-xl" style="background-color: var(--card);">
+        <i id="themeIcon" data-lucide="moon" class="w-4 h-4"></i>
+      </button>
+    </div>
+
+    <!-- Live RAM & Zero-Upload Proof Popover -->
+    <div id="ramPopover" class="hidden absolute right-4 top-16 z-40 w-64 sketch-card rounded-2xl p-3.5 space-y-2.5 pop-in">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-extrabold flex items-center gap-1.5">
+          <i data-lucide="shield-check" class="w-4 h-4"></i>
+          <span>Local RAM Shield</span>
+        </span>
+        <button id="closeRamPopoverBtn" type="button" class="text-xs text-muted hover:opacity-75" aria-label="Close">✕</button>
+      </div>
+      <div class="space-y-1 text-[11px] font-mono rounded-xl p-2.5 border" style="background-color: var(--mint-soft); border-color: var(--border);">
+        <div class="flex justify-between"><span>Uploaded bytes:</span><strong>0 B</strong></div>
+        <div class="flex justify-between"><span>Tracked PDF data:</span><strong id="ramUsageText">0 B</strong></div>
+      </div>
+      <p class="text-[11px] text-muted leading-snug">
+        Files are processed locally in this tab with no upload API. Clicking Clear drops file references and shuts down the worker; browser GC reclaims physical memory.
+      </p>
+      <button id="ramPopoverClearBtn" type="button" class="sketch-btn w-full text-xs font-bold py-1.5 rounded-xl" style="background-color: var(--coral-soft);">
+        Clear Buffers &amp; Worker
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Single-PDF Studio Card -->
+  <main class="flex-1 w-full max-w-2xl mx-auto px-4 py-5 flex flex-col justify-center">
+    <section class="sketch-card rounded-3xl p-5 sm:p-7 space-y-5 relative overflow-hidden">
+      <!-- Colorful Crayon Top Accent Strip -->
+      <div class="absolute top-0 left-0 right-0 h-2 flex">
+        <span class="flex-1" style="background-color: var(--coral);"></span>
+        <span class="flex-1" style="background-color: var(--butter);"></span>
+        <span class="flex-1" style="background-color: var(--mint);"></span>
+        <span class="flex-1" style="background-color: var(--sky);"></span>
+        <span class="flex-1" style="background-color: var(--lavender);"></span>
+      </div>
+
+      <!-- Clean Hero Title -->
+      <div class="text-center space-y-1.5 pt-1">
+        <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">
+          Shrink one PDF, keep it crisp &amp; private.
+        </h1>
+        <p class="text-xs sm:text-sm text-muted max-w-md mx-auto">
+          Smart image downsampling, font subsetting, and local PDF verification—processed directly in your browser.
+        </p>
+      </div>
+
+      <!-- STEP 1: Drop / Choose / Paste Single PDF -->
+      <div id="dropView" class="space-y-4">
+        <div
+          id="dropZone"
+          role="button"
+          tabindex="0"
+          class="drop-area rounded-2xl p-7 sm:p-9 text-center cursor-pointer flex flex-col items-center justify-center gap-3"
+        >
+          <!-- Animated pastel sticker dots -->
+          <span class="sticker-dot w-3 h-3 rounded-full border-2 absolute top-3.5 left-4 opacity-80" style="background-color: var(--sky); border-color: var(--border);"></span>
+          <span class="sticker-dot w-2.5 h-2.5 rounded-sm border-2 rotate-12 absolute bottom-4 right-5 opacity-80" style="background-color: var(--lavender); border-color: var(--border);"></span>
+          <span class="sticker-dot w-2.5 h-2.5 rounded-full border-2 absolute top-5 right-7 opacity-75" style="background-color: var(--coral); border-color: var(--border);"></span>
+          <span class="sticker-dot w-2 h-2 rounded-sm border-2 -rotate-12 absolute bottom-5 left-6 opacity-75" style="background-color: var(--mint); border-color: var(--border);"></span>
+
+          <div class="icon-bob w-14 h-14 rounded-2xl border-2 flex items-center justify-center" style="background-color: var(--card); border-color: var(--border); box-shadow: var(--shadow-sm);">
+            <i data-lucide="file-down" class="w-7 h-7"></i>
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm sm:text-base font-extrabold">Drop 1 PDF here, click, or paste (Ctrl+V)</p>
+            <p id="dropLimitHint" class="text-xs text-muted">Processed locally in your tab · Max 100 MB</p>
+          </div>
+          <span class="sketch-btn mt-1 inline-flex items-center gap-1.5 text-xs font-bold px-4 py-1.5 rounded-full" style="background-color: var(--card);">
+            <i data-lucide="folder-up" class="w-3.5 h-3.5"></i>
+            <span>Browse PDF</span>
+          </span>
+          <input id="fileInput" type="file" accept="application/pdf,.pdf" class="hidden" />
+        </div>
+
+        <!-- 3 Color-Coded Crayon Presets -->
+        <div class="grid grid-cols-3 gap-2.5">
+          <button type="button" data-preset="balanced" class="preset-pill active rounded-2xl p-3 text-left space-y-1">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs sm:text-sm font-extrabold">Balanced</span>
+              <span class="w-2.5 h-2.5 rounded-full border shrink-0" style="background-color: var(--sky); border-color: var(--border);"></span>
+            </div>
+            <div class="text-[11px] text-muted font-mono">150 DPI · Crisp</div>
+          </button>
+
+          <button type="button" data-preset="print" class="preset-pill rounded-2xl p-3 text-left space-y-1">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs sm:text-sm font-extrabold">Print Safe</span>
+              <span class="w-2.5 h-2.5 rounded-full border shrink-0" style="background-color: var(--lavender); border-color: var(--border);"></span>
+            </div>
+            <div class="text-[11px] text-muted font-mono">300 DPI · Sharp</div>
+          </button>
+
+          <button type="button" data-preset="small" class="preset-pill rounded-2xl p-3 text-left space-y-1">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs sm:text-sm font-extrabold">Smallest</span>
+              <span class="w-2.5 h-2.5 rounded-full border shrink-0" style="background-color: var(--butter); border-color: var(--border);"></span>
+            </div>
+            <div class="text-[11px] text-muted font-mono">100 DPI · Light</div>
+          </button>
+        </div>
+
+        <!-- Killer Feature: 1-Click Portal Target Size Auto-Tuner -->
+        <div class="rounded-2xl px-3.5 py-2.5 border-2 flex flex-wrap items-center justify-between gap-2" style="background-color: var(--lavender-soft); border-color: var(--soft-line);">
+          <span class="text-[11px] font-extrabold flex items-center gap-1.5">
+            <i data-lucide="target" class="w-3.5 h-3.5"></i>
+            <span>Portal Size Goal:</span>
+          </span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" data-target="0" class="target-pill active text-[11px] font-bold px-2.5 py-1 rounded-full">Auto</button>
+            <button type="button" data-target="200" class="target-pill text-[11px] font-bold px-2.5 py-1 rounded-full">&lt; 200 KB</button>
+            <button type="button" data-target="500" class="target-pill text-[11px] font-bold px-2.5 py-1 rounded-full">&lt; 500 KB</button>
+            <button type="button" data-target="1024" class="target-pill text-[11px] font-bold px-2.5 py-1 rounded-full">&lt; 1 MB</button>
+            <button type="button" data-target="2048" class="target-pill text-[11px] font-bold px-2.5 py-1 rounded-full">&lt; 2 MB</button>
+          </div>
+        </div>
+
+        <!-- PDF 1.5 Compatibility Toggle -->
+        <button id="alphaToggleBtn" type="button" role="switch" aria-checked="true" class="alpha-bar w-full rounded-2xl px-4 py-3 flex items-center justify-between gap-3 text-left">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="w-8 h-8 rounded-xl border-2 flex items-center justify-center shrink-0" style="background-color: var(--card); border-color: var(--border);">
+              <i data-lucide="layers" class="w-4 h-4"></i>
+            </span>
+            <div class="min-w-0">
+              <div class="text-xs font-extrabold">PDF 1.5 Compatibility Mode</div>
+              <div class="text-[11px] text-muted">Uses PDF 1.5 object streams &amp; skips masked images in Turbo</div>
+            </div>
+          </div>
+          <div id="alphaTrack" class="toggle-pill" data-on="true"><div class="toggle-dot"></div></div>
+        </button>
+      </div>
+
+      <!-- STEP 2: Single File Ready / Compressing / Done -->
+      <div id="fileView" class="hidden space-y-4 pop-in">
+        <!-- Loaded File Sticker Card -->
+        <div class="rounded-2xl p-4 border-2 flex items-center justify-between gap-3" style="background-color: var(--butter-soft); border-color: var(--border);">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="w-10 h-10 rounded-xl border-2 flex items-center justify-center shrink-0" style="background-color: var(--card); border-color: var(--border); box-shadow: var(--shadow-sm);">
+              <i data-lucide="file-text" class="w-5 h-5"></i>
+            </span>
+            <div class="min-w-0">
+              <div id="fileName" class="text-sm font-extrabold truncate">document.pdf</div>
+              <div id="fileMeta" class="text-xs text-muted font-mono mt-0.5">0 KB · 0 pages</div>
+            </div>
+          </div>
+          <button id="changeFileBtn" type="button" class="sketch-btn text-xs font-bold px-3 py-1.5 rounded-xl shrink-0" style="background-color: var(--card);">
+            Clear RAM
+          </button>
+        </div>
+
+        <!-- Cozy 3-Step Visual Progress Journey -->
+        <div id="progressBox" class="hidden rounded-2xl p-4 border-2 space-y-3 pop-in" style="background-color: var(--sky-soft); border-color: var(--border);">
+          <div class="grid grid-cols-3 gap-2 text-[11px] font-bold">
+            <div id="step1" class="step-chip active rounded-xl px-2.5 py-1.5 text-center truncate">1. Warm up</div>
+            <div id="step2" class="step-chip rounded-xl px-2.5 py-1.5 text-center truncate">2. Shrink</div>
+            <div id="step3" class="step-chip rounded-xl px-2.5 py-1.5 text-center truncate">3. Verify</div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between gap-2 text-xs font-bold">
+              <span id="progressLabel" class="truncate">Compressing locally…</span>
+              <span id="progressPct" class="font-mono px-2 py-0.5 rounded-full border text-[11px]" style="background-color: var(--card); border-color: var(--border);">12%</span>
+            </div>
+            <div class="w-full h-4 rounded-full border-2 overflow-hidden" style="border-color: var(--border); background-color: var(--card);">
+              <div id="progressFill" class="h-full progress-crayon transition-all duration-300" style="width: 12%;"></div>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+              <p id="paceHint" class="text-[11px] text-muted font-medium">Quick one — usually wraps up in a couple seconds.</p>
+              <button id="cancelCompressBtn" type="button" class="sketch-btn text-[11px] font-bold px-2.5 py-1 rounded-lg shrink-0" style="background-color: var(--card);">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Warning / Status Banner -->
+        <div id="statusBanner" class="hidden rounded-2xl p-3.5 border-2 text-xs font-semibold" style="background-color: var(--coral-soft); border-color: var(--border);"></div>
+
+        <!-- Celebratory Result Card with Visual Shrink Bar, 1-Click Re-Compress & Preview -->
+        <div id="resultBox" class="hidden rounded-2xl p-4 sm:p-5 border-2 space-y-3.5 pop-in relative overflow-hidden" style="background-color: var(--mint-soft); border-color: var(--border);">
+          <div id="confettiHost" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 relative">
+            <div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-muted">Ready to Save</div>
+              <div class="text-base sm:text-lg font-extrabold font-mono mt-0.5">
+                <span id="resOrig">0 KB</span> → <span id="resNew">0 KB</span>
+              </div>
+            </div>
+            <span id="resBadge" class="text-xs font-extrabold px-3 py-1 rounded-full border-2" style="background-color: var(--butter); border-color: var(--border); color: #26221E; box-shadow: var(--shadow-sm);">
+              -0% Saved
+            </span>
+          </div>
+
+          <!-- Visual Before vs After Size Bar -->
+          <div class="space-y-1 relative">
+            <div class="w-full h-2.5 rounded-full border overflow-hidden" style="border-color: var(--border); background-color: var(--card);">
+              <div id="sizeRatioBar" class="h-full rounded-full transition-all duration-500" style="width: 50%; background-color: var(--mint);"></div>
+            </div>
+            <div class="flex justify-between text-[10px] font-semibold text-muted">
+              <span>Compressed footprint</span>
+              <span id="sizeSavedText">0 KB freed</span>
+            </div>
+          </div>
+
+          <div id="resChecks" class="flex flex-wrap gap-1.5 text-[11px] font-bold relative"></div>
+          <div id="resultWarning" class="hidden rounded-xl p-2.5 border text-[11px] font-semibold relative" style="background-color: var(--coral-soft); border-color: var(--border);"></div>
+
+          <!-- Instant 1-Click Preset Switcher (re-compresses untouched original in RAM) -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t relative" style="border-color: var(--soft-line);">
+            <span class="text-[11px] font-bold text-muted">Want it smaller or sharper?</span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" data-recompress="balanced" class="recompress-chip text-[11px] font-bold px-2.5 py-1 rounded-full">150 DPI</button>
+              <button type="button" data-recompress="print" class="recompress-chip text-[11px] font-bold px-2.5 py-1 rounded-full">300 DPI</button>
+              <button type="button" data-recompress="small" class="recompress-chip text-[11px] font-bold px-2.5 py-1 rounded-full">100 DPI</button>
+            </div>
+          </div>
+
+          <!-- Primary Result Actions: Download, Peek Preview, Compress Next -->
+          <div class="flex flex-wrap gap-2 pt-0.5 relative">
+            <a id="downloadLink" href="#" download="compressed.pdf" class="sketch-btn flex-1 text-center text-sm font-extrabold px-4 py-2.5 rounded-xl inline-flex items-center justify-center gap-2" style="background-color: var(--mint); color: #19241D;">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              <span>Download PDF</span>
+            </a>
+            <button id="previewBtn" type="button" class="sketch-btn text-sm font-extrabold px-3.5 py-2.5 rounded-xl inline-flex items-center justify-center gap-1.5" style="background-color: var(--sky-soft);">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+              <span>Peek</span>
+            </button>
+            <button id="nextPdfBtn" type="button" class="sketch-btn text-sm font-extrabold px-3.5 py-2.5 rounded-xl inline-flex items-center justify-center gap-1.5" style="background-color: var(--card);">
+              <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+              <span>Next</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Primary Action Button -->
+        <button id="compressBtn" type="button" class="sketch-btn w-full text-sm sm:text-base font-extrabold py-3.5 rounded-2xl inline-flex items-center justify-center gap-2" style="background-color: var(--coral); color: #26221E;">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span>Compress PDF Locally</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Minimal Privacy & Engine Footer -->
+  <footer class="w-full max-w-2xl mx-auto px-4 pb-6 text-center space-y-1.5">
+    <div class="inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full border-2" style="background-color: var(--butter-soft); border-color: var(--border);">
+      <span class="w-2 h-2 rounded-full" style="background-color: var(--lavender);"></span>
+      <span>1 PDF at a time · Ghostscript WASM</span>
+    </div>
+    <p class="text-[11px] text-muted">
+      Files stay local in this browser tab (zero file uploads). Click <strong>Clear RAM</strong> or close the tab to drop all file references.
+    </p>
+  </footer>
+
+  <!-- Cozy PDF Peek / Preview Modal -->
+  <div id="previewModal" role="dialog" aria-modal="true" aria-labelledby="previewTitle" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="sketch-card rounded-3xl w-full max-w-3xl h-[82vh] flex flex-col overflow-hidden pop-in">
+      <div class="px-4 py-3 border-b-2 flex items-center justify-between gap-2" style="background-color: var(--butter-soft); border-color: var(--border);">
+        <div class="flex items-center gap-2 min-w-0">
+          <i data-lucide="eye" class="w-4 h-4 shrink-0"></i>
+          <span id="previewTitle" class="text-xs sm:text-sm font-extrabold truncate">Compressed Preview</span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="compareToggleBtn" type="button" class="sketch-btn text-xs font-bold px-2.5 py-1 rounded-lg" style="background-color: var(--lavender-soft);">Compare</button>
+          <button id="zoomOutBtn" type="button" aria-label="Zoom out" class="sketch-btn text-xs font-bold px-2 py-1 rounded-lg" style="background-color: var(--card);">−</button>
+          <span id="previewPageBadge" class="text-[11px] font-mono font-bold px-2 py-1 rounded-lg border" style="background-color: var(--card); border-color: var(--border);">0 pages</span>
+          <button id="zoomInBtn" type="button" aria-label="Zoom in" class="sketch-btn text-xs font-bold px-2 py-1 rounded-lg" style="background-color: var(--card);">+</button>
+          <button id="closePreviewBtn" type="button" class="sketch-btn text-xs font-bold px-2.5 py-1 rounded-lg" style="background-color: var(--coral-soft);">
+            Close
+          </button>
+        </div>
+      </div>
+      <div id="previewCanvasList" class="w-full flex-1 overflow-auto p-4 space-y-4" style="background-color: var(--paper);"></div>
+    </div>
+  </div>
+
+  <!-- Minimal Toast -->
+  <div id="toast" role="status" aria-live="polite" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 sketch-card rounded-full px-4 py-2 text-xs font-bold pop-in"></div>
+
+  <script type="module">
+    const GS_BASE = 'https://cdn.jsdelivr.net/npm/@jspawn/ghostscript-wasm@0.0.2';
+    const PDFJS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+    const PDFJS_WORKER_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+    const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || (typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 4);
+    const MAX_FILE_MB = IS_MOBILE ? 30 : 100;
+    const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
+    const MAX_TURBO_PIXELS = 25_000_000;
+
+    const PRESETS = {
+      balanced: { gsPreset: '/ebook',   dpi: 150, dsType: '/Average',   jpegQ: 0.72, maxPx: 1500 },
+      print:    { gsPreset: '/printer', dpi: 300, dsType: '/Average',   jpegQ: 0.84, maxPx: 2400 },
+      small:    { gsPreset: '/screen',  dpi: 100, dsType: '/Subsample', jpegQ: 0.56, maxPx: 1050 }
+    };
+
+    const state = {
+      preset: 'balanced',
+      targetKb: 0,
+      compareMode: false,
+      preserveAlpha: true,
+      soundOn: true,
+      busy: false,
+      fileName: '',
+      origBytes: null,
+      outBytes: null,
+      outBytesLen: 0,
+      pageCount: null,
+      origMeta: null,
+      downloadUrl: null,
+      gsWorker: null,
+      workerBlobUrl: null,
+      workerReady: false,
+      alreadyOptimal: false,
+      previewZoom: 1
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    const els = {
+      dropView: $('dropView'),
+      fileView: $('fileView'),
+      dropZone: $('dropZone'),
+      dropLimitHint: $('dropLimitHint'),
+      fileInput: $('fileInput'),
+      alphaToggleBtn: $('alphaToggleBtn'),
+      alphaTrack: $('alphaTrack'),
+      fileName: $('fileName'),
+      fileMeta: $('fileMeta'),
+      changeFileBtn: $('changeFileBtn'),
+      progressBox: $('progressBox'),
+      progressLabel: $('progressLabel'),
+      progressPct: $('progressPct'),
+      progressFill: $('progressFill'),
+      paceHint: $('paceHint'),
+      cancelCompressBtn: $('cancelCompressBtn'),
+      step1: $('step1'),
+      step2: $('step2'),
+      step3: $('step3'),
+      statusBanner: $('statusBanner'),
+      resultBox: $('resultBox'),
+      confettiHost: $('confettiHost'),
+      resOrig: $('resOrig'),
+      resNew: $('resNew'),
+      resBadge: $('resBadge'),
+      sizeRatioBar: $('sizeRatioBar'),
+      sizeSavedText: $('sizeSavedText'),
+      resChecks: $('resChecks'),
+      resultWarning: $('resultWarning'),
+      downloadLink: $('downloadLink'),
+      previewBtn: $('previewBtn'),
+      nextPdfBtn: $('nextPdfBtn'),
+      compressBtn: $('compressBtn'),
+      ramPillBtn: $('ramPillBtn'),
+      ramPopover: $('ramPopover'),
+      ramUsageText: $('ramUsageText'),
+      closeRamPopoverBtn: $('closeRamPopoverBtn'),
+      ramPopoverClearBtn: $('ramPopoverClearBtn'),
+      soundBtn: $('soundBtn'),
+      soundIcon: $('soundIcon'),
+      themeBtn: $('themeBtn'),
+      themeIcon: $('themeIcon'),
+      previewModal: $('previewModal'),
+      previewTitle: $('previewTitle'),
+      previewPageBadge: $('previewPageBadge'),
+      previewCanvasList: $('previewCanvasList'),
+      compareToggleBtn: $('compareToggleBtn'),
+      zoomOutBtn: $('zoomOutBtn'),
+      zoomInBtn: $('zoomInBtn'),
+      closePreviewBtn: $('closePreviewBtn'),
+      toast: $('toast')
+    };
+
+    let toastTimer = null;
+    let creepTimer = null;
+    let currentPct = 0;
+    let audioCtx = null;
+    let activeCompressJob = 0;
+    let cancelActiveGs = null;
+
+    // Gentle synthesized cozy marimba chimes (Web Audio API, zero external sound files)
+    function playChime(kind) {
+      if (!state.soundOn) return;
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!audioCtx) audioCtx = new Ctx();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const now = audioCtx.currentTime;
+        const notes = kind === 'done'
+          ? [523.25, 659.25, 783.99] // Warm C-E-G triad
+          : kind === 'drop'
+            ? [440, 587.33]          // Soft A-D pop
+            : [520];                 // Gentle wood tap
+
+        notes.forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.065);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.065);
+          gain.gain.exponentialRampToValueAtTime(kind === 'tap' ? 0.045 : 0.075, now + idx * 0.065 + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.065 + (kind === 'done' ? 0.34 : 0.16));
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + idx * 0.065);
+          osc.stop(now + idx * 0.065 + 0.38);
+        });
+      } catch (_) {}
+    }
+
+    function showToast(msg) {
+      els.toast.textContent = msg;
+      els.toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => els.toast.classList.add('hidden'), 2600);
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes || bytes <= 0) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+      const val = bytes / Math.pow(1024, i);
+      return `${val >= 100 || i === 0 ? val.toFixed(0) : val.toFixed(1)} ${units[i]}`;
+    }
+
+    function updateRamMonitor() {
+      const origLen = state.origBytes ? state.origBytes.byteLength : 0;
+      const outLen = (state.outBytes && state.outBytes !== state.origBytes) ? state.outBytesLen : 0;
+      els.ramUsageText.textContent = formatBytes(origLen + outLen);
+    }
+
+    function stopCreep() {
+      if (creepTimer) {
+        clearInterval(creepTimer);
+        creepTimer = null;
+      }
+    }
+
+    function startGentleCreep() {
+      stopCreep();
+      creepTimer = setInterval(() => {
+        if (currentPct < 90) {
+          const step = Math.max(0.5, (91 - currentPct) * 0.06);
+          setProgress(Math.min(90, Math.round((currentPct + step) * 10) / 10));
+        }
+      }, 400);
+    }
+
+    function setProgress(pct, label, force = false) {
+      els.progressBox.classList.remove('hidden');
+      const next = force ? pct : Math.max(currentPct, pct);
+      currentPct = next;
+      els.progressPct.textContent = `${Math.round(next)}%`;
+      els.progressFill.style.width = `${next}%`;
+      if (label) els.progressLabel.textContent = label;
+    }
+
+    function setJourneyStep(stage) {
+      const steps = [
+        { el: els.step1, base: '1. Warm up' },
+        { el: els.step2, base: '2. Shrink' },
+        { el: els.step3, base: '3. Verify' }
+      ];
+      steps.forEach((s, idx) => {
+        const num = idx + 1;
+        s.el.classList.remove('active', 'done');
+        if (num < stage) {
+          s.el.classList.add('done');
+          s.el.textContent = `✓ ${s.base.slice(3)}`;
+        } else if (num === stage) {
+          s.el.classList.add('active');
+          s.el.textContent = s.base;
+        } else {
+          s.el.textContent = s.base;
+        }
+      });
+    }
+
+    function getPaceHint(bytesLen) {
+      const mb = (bytesLen || 0) / (1024 * 1024);
+      if (mb < 2.5) return 'Quick one — usually wraps up in a couple seconds.';
+      if (mb < 12) return 'Medium PDF — hang tight for a few seconds while we shrink images.';
+      return 'Big PDF — crunching heavy pages locally in your browser RAM.';
+    }
+
+    function animateBadgePct(targetPct) {
+      if (targetPct <= 0) {
+        els.resBadge.textContent = 'Already Optimal';
+        return;
+      }
+      const start = performance.now();
+      const duration = 420;
+      const frame = (now) => {
+        const t = Math.min(1, (now - start) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const val = Math.max(1, Math.round(eased * targetPct));
+        els.resBadge.textContent = `-${val}% Saved`;
+        if (t < 1) requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    }
+
+    function popPastelConfetti() {
+      const colors = ['var(--coral)', 'var(--butter)', 'var(--mint)', 'var(--sky)', 'var(--lavender)'];
+      els.confettiHost.innerHTML = '';
+      for (let i = 0; i < 18; i++) {
+        const dot = document.createElement('span');
+        dot.className = 'confetti-piece';
+        const angle = (Math.PI * 2 * i) / 18 + (Math.random() * 0.35);
+        const dist = 50 + Math.random() * 82;
+        dot.style.left = `${44 + Math.random() * 12}%`;
+        dot.style.top = '32%';
+        dot.style.backgroundColor = colors[i % colors.length];
+        dot.style.setProperty('--tx', `${Math.cos(angle) * dist}px`);
+        dot.style.setProperty('--ty', `${Math.sin(angle) * dist - 20}px`);
+        dot.style.setProperty('--rot', `${Math.round(Math.random() * 280 - 140)}deg`);
+        els.confettiHost.appendChild(dot);
+      }
+      setTimeout(() => { els.confettiHost.innerHTML = ''; }, 950);
+    }
+
+    function syncPresetUI() {
+      document.querySelectorAll('.preset-pill').forEach(b =>
+        b.classList.toggle('active', b.dataset.preset === state.preset)
+      );
+      document.querySelectorAll('[data-recompress]').forEach(b =>
+        b.classList.toggle('current', b.dataset.recompress === state.preset)
+      );
+    }
+
+    let previewRenderToken = 0;
+    let activeRenderTasks = [];
+    let cachedCompPromise = null;
+    let cachedOrigPromise = null;
+    let cachedCompDoc = null;
+    let cachedOrigDoc = null;
+    let activeLoadTasks = [];
+
+    function cancelActivePreviewRenders() {
+      for (const task of activeRenderTasks) {
+        try { task.cancel(); } catch (_) {}
+      }
+      activeRenderTasks = [];
+      els.previewCanvasList.querySelectorAll('canvas').forEach(c => { c.width = 0; c.height = 0; });
+    }
+
+    function destroyPreviewDocs() {
+      cachedCompPromise = null;
+      cachedOrigPromise = null;
+      for (const lt of activeLoadTasks) {
+        try { lt.destroy(); } catch (_) {}
+      }
+      activeLoadTasks = [];
+      if (cachedCompDoc) {
+        try { cachedCompDoc.destroy(); } catch (_) {}
+        cachedCompDoc = null;
+      }
+      if (cachedOrigDoc) {
+        try { cachedOrigDoc.destroy(); } catch (_) {}
+        cachedOrigDoc = null;
+      }
+    }
+
+    function closePreview() {
+      const wasOpen = !els.previewModal.classList.contains('hidden');
+      previewRenderToken++;
+      cancelActivePreviewRenders();
+      els.previewModal.classList.add('hidden');
+      els.previewCanvasList.replaceChildren();
+      destroyPreviewDocs();
+      if (wasOpen && !els.resultBox.classList.contains('hidden')) {
+        els.previewBtn.focus();
+      }
+    }
+
+    let pdfjsLoadPromise = null;
+    function ensurePdfJs() {
+      if (window.pdfjsLib) {
+        if (!window.pdfjsLib.GlobalWorkerOptions.workerSrc) {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+        }
+        return Promise.resolve(window.pdfjsLib);
+      }
+      if (!pdfjsLoadPromise) {
+        pdfjsLoadPromise = new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = PDFJS_URL;
+          s.onload = () => {
+            if (window.pdfjsLib) {
+              window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+              resolve(window.pdfjsLib);
+            } else {
+              pdfjsLoadPromise = null;
+              reject(new Error('pdf.js failed to initialize'));
+            }
+          };
+          s.onerror = () => {
+            pdfjsLoadPromise = null;
+            reject(new Error('Could not load preview library'));
+          };
+          document.head.appendChild(s);
+        });
+      }
+      return pdfjsLoadPromise;
+    }
+
+    function getPreviewDoc(which) {
+      if (which === 'comp' && cachedCompPromise) return cachedCompPromise;
+      if (which === 'orig' && cachedOrigPromise) return cachedOrigPromise;
+      const bytes = which === 'comp' ? state.outBytes : state.origBytes;
+      if (!bytes) return Promise.resolve(null);
+      const task = window.pdfjsLib.getDocument({ data: bytes.slice() });
+      activeLoadTasks.push(task);
+      const prom = task.promise.then((doc) => {
+        if (which === 'comp') cachedCompDoc = doc;
+        else cachedOrigDoc = doc;
+        return doc;
+      }).catch((err) => {
+        if (which === 'comp') cachedCompPromise = null;
+        else cachedOrigPromise = null;
+        throw err;
+      });
+      if (which === 'comp') cachedCompPromise = prom;
+      else cachedOrigPromise = prom;
+      return prom;
+    }
+
+    async function renderPageRange(pdf, startPage, endPage, token, baseWidth, dpr) {
+      const total = pdf.numPages;
+      for (let p = startPage; p <= endPage; p++) {
+        if (token !== previewRenderToken) return;
+        const page = await pdf.getPage(p);
+        if (token !== previewRenderToken) return;
+        const unscaled = page.getViewport({ scale: 1 });
+        const cssWidth = baseWidth * state.previewZoom;
+        const scale = cssWidth / unscaled.width;
+        const viewport = page.getViewport({ scale });
+
+        const wrap = document.createElement('div');
+        wrap.className = 'space-y-1 flex flex-col items-center mx-auto';
+        wrap.style.width = `${Math.floor(viewport.width)}px`;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.floor(viewport.width * dpr);
+        canvas.height = Math.floor(viewport.height * dpr);
+        canvas.style.width = `${Math.floor(viewport.width)}px`;
+        canvas.style.height = `${Math.floor(viewport.height)}px`;
+        canvas.className = 'rounded-xl border-2 bg-white shadow-sm block';
+        canvas.style.borderColor = 'var(--border)';
+
+        const label = document.createElement('div');
+        label.className = 'text-[10px] font-mono text-muted';
+        label.textContent = `Page ${p} of ${total}`;
+
+        wrap.appendChild(canvas);
+        wrap.appendChild(label);
+        els.previewCanvasList.appendChild(wrap);
+
+        const task = page.render({
+          canvasContext: canvas.getContext('2d'),
+          viewport,
+          transform: [dpr, 0, 0, dpr, 0, 0]
+        });
+        activeRenderTasks.push(task);
+        await task.promise;
+      }
+    }
+
+    async function renderPreviewPages() {
+      if (!state.outBytes) return;
+      const token = ++previewRenderToken;
+      cancelActivePreviewRenders();
+      els.previewCanvasList.innerHTML = '<div class="text-xs font-bold text-muted py-10 text-center">Loading preview engine…</div>';
+
+      try {
+        await ensurePdfJs();
+        if (token !== previewRenderToken) return;
+        const pdf = await getPreviewDoc('comp');
+        if (!pdf || token !== previewRenderToken) return;
+
+        const total = pdf.numPages;
+        els.previewPageBadge.textContent = state.compareMode
+          ? `Split P1 · ${Math.round(state.previewZoom * 100)}%`
+          : `${total}p · ${Math.round(state.previewZoom * 100)}%`;
+        els.previewCanvasList.replaceChildren();
+
+        // Cap DPR at 1.5x on mobile and 2x on desktop to keep preview memory light
+        const dpr = Math.min(IS_MOBILE ? 1.5 : 2, window.devicePixelRatio || 1);
+        const baseWidth = Math.min(680, Math.max(300, (els.previewCanvasList.clientWidth || 640) - 32));
+
+        // Interactive Before vs. After split-slider on Page 1
+        if (state.compareMode && state.origBytes) {
+          const origPdf = await getPreviewDoc('orig');
+          if (!origPdf || token !== previewRenderToken) return;
+          const [origPage, compPage] = await Promise.all([origPdf.getPage(1), pdf.getPage(1)]);
+          if (token !== previewRenderToken) return;
+
+          const unscaled = compPage.getViewport({ scale: 1 });
+          const cssWidth = baseWidth * state.previewZoom;
+          const scale = cssWidth / unscaled.width;
+          const viewport = compPage.getViewport({ scale });
+          const w = Math.floor(viewport.width);
+          const h = Math.floor(viewport.height);
+
+          const stage = document.createElement('div');
+          stage.className = 'compare-stage shadow-sm mx-auto';
+          stage.style.width = `${w}px`;
+          stage.style.height = `${h}px`;
+
+          const compCanvas = document.createElement('canvas');
+          compCanvas.width = Math.floor(w * dpr);
+          compCanvas.height = Math.floor(h * dpr);
+          compCanvas.style.cssText = `width:${w}px;height:${h}px;display:block;`;
+
+          const origWrap = document.createElement('div');
+          origWrap.style.cssText = 'position:absolute;inset:0;width:50%;overflow:hidden;';
+
+          const origCanvas = document.createElement('canvas');
+          origCanvas.width = Math.floor(w * dpr);
+          origCanvas.height = Math.floor(h * dpr);
+          origCanvas.style.cssText = `width:${w}px;height:${h}px;display:block;`;
+          origWrap.appendChild(origCanvas);
+
+          const leftTag = document.createElement('span');
+          leftTag.className = 'absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full border text-[10px] font-extrabold z-20 pointer-events-none';
+          leftTag.style.cssText = 'background-color: var(--butter); border-color: var(--border); color: #26221E;';
+          leftTag.textContent = `Original (${formatBytes(state.origBytes.byteLength)})`;
+
+          const rightTag = document.createElement('span');
+          rightTag.className = 'absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full border text-[10px] font-extrabold z-20 pointer-events-none';
+          rightTag.style.cssText = 'background-color: var(--mint); border-color: var(--border); color: #19241D;';
+          rightTag.textContent = `Compressed (${formatBytes(state.outBytes.byteLength)})`;
+
+          const handle = document.createElement('div');
+          handle.className = 'compare-handle';
+          handle.style.left = '50%';
+          handle.setAttribute('role', 'slider');
+          handle.setAttribute('tabindex', '0');
+          handle.setAttribute('aria-label', 'Compare original and compressed PDF');
+          handle.setAttribute('aria-valuemin', '4');
+          handle.setAttribute('aria-valuemax', '96');
+          handle.setAttribute('aria-valuenow', '50');
+          handle.innerHTML = '<div class="compare-knob">↔</div>';
+
+          stage.append(compCanvas, origWrap, leftTag, rightTag, handle);
+          els.previewCanvasList.appendChild(stage);
+
+          const tip = document.createElement('div');
+          tip.className = 'text-[11px] font-semibold text-muted text-center';
+          tip.textContent = 'Drag ↔ or use Left/Right arrow keys to inspect Page 1 sharpness';
+          els.previewCanvasList.appendChild(tip);
+
+          let currentSplit = 50;
+          const setSplitPct = (pct) => {
+            currentSplit = Math.max(4, Math.min(96, pct));
+            origWrap.style.width = `${currentSplit}%`;
+            handle.style.left = `${currentSplit}%`;
+            handle.setAttribute('aria-valuenow', String(Math.round(currentSplit)));
+          };
+          const moveSplit = (clientX) => {
+            const rect = stage.getBoundingClientRect();
+            if (rect.width > 0) setSplitPct(((clientX - rect.left) / rect.width) * 100);
+          };
+
+          let dragging = false;
+          const stopDrag = () => { dragging = false; };
+          stage.addEventListener('pointerdown', (ev) => {
+            dragging = true;
+            try { stage.setPointerCapture(ev.pointerId); } catch (_) {}
+            moveSplit(ev.clientX);
+          });
+          stage.addEventListener('pointermove', (ev) => { if (dragging) moveSplit(ev.clientX); });
+          stage.addEventListener('pointerup', stopDrag);
+          stage.addEventListener('pointercancel', stopDrag);
+          stage.addEventListener('lostpointercapture', stopDrag);
+          handle.addEventListener('keydown', (ev) => {
+            if (ev.key === 'ArrowLeft') { ev.preventDefault(); setSplitPct(currentSplit - 5); }
+            if (ev.key === 'ArrowRight') { ev.preventDefault(); setSplitPct(currentSplit + 5); }
+          });
+
+          const origUnscaled = origPage.getViewport({ scale: 1 });
+          const origScale = Math.min(w / origUnscaled.width, h / origUnscaled.height);
+          const origVp = origPage.getViewport({ scale: origScale });
+          const t1 = compPage.render({ canvasContext: compCanvas.getContext('2d'), viewport, transform: [dpr, 0, 0, dpr, 0, 0] });
+          const t2 = origPage.render({ canvasContext: origCanvas.getContext('2d'), viewport: origVp, transform: [dpr, 0, 0, dpr, 0, 0] });
+          activeRenderTasks.push(t1, t2);
+          await Promise.all([t1.promise, t2.promise]);
+          return;
+        }
+
+        let renderedCount = Math.min(total, 3);
+        await renderPageRange(pdf, 1, renderedCount, token, baseWidth, dpr);
+        if (token !== previewRenderToken) return;
+
+        const appendLoadMore = () => {
+          if (renderedCount >= total || token !== previewRenderToken) return;
+          const nextBatch = Math.min(5, total - renderedCount);
+          const wrapBtn = document.createElement('div');
+          wrapBtn.className = 'flex justify-center pt-1 pb-2';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'sketch-btn text-xs font-bold px-4 py-2 rounded-xl';
+          btn.style.backgroundColor = 'var(--butter-soft)';
+          btn.textContent = `Load next ${nextBatch} page${nextBatch === 1 ? '' : 's'} (${renderedCount} of ${total} shown)`;
+          btn.addEventListener('click', async () => {
+            btn.disabled = true;
+            btn.textContent = 'Rendering…';
+            const start = renderedCount + 1;
+            const end = Math.min(total, renderedCount + 5);
+            wrapBtn.remove();
+            try {
+              await renderPageRange(pdf, start, end, token, baseWidth, dpr);
+              if (token !== previewRenderToken) return;
+              renderedCount = end;
+              appendLoadMore();
+            } catch (err) {
+              if (token === previewRenderToken && err?.name !== 'RenderingCancelledException') {
+                showToast('Could not render additional pages.');
+              }
+            }
+          });
+          wrapBtn.appendChild(btn);
+          els.previewCanvasList.appendChild(wrapBtn);
+        };
+        appendLoadMore();
+      } catch (err) {
+        if (token === previewRenderToken && err?.name !== 'RenderingCancelledException') {
+          els.previewCanvasList.innerHTML = '<div class="text-xs font-bold text-muted py-10">Could not render preview for this PDF, but your download is ready.</div>';
+        }
+      }
+    }
+
+    async function openPdfPreview() {
+      if (!state.outBytes) return;
+      state.previewZoom = 1;
+      state.compareMode = false;
+      const isIdentical = state.alreadyOptimal || state.outBytes === state.origBytes;
+      els.compareToggleBtn.classList.toggle('hidden', isIdentical);
+      els.compareToggleBtn.textContent = 'Compare';
+      els.compareToggleBtn.style.backgroundColor = 'var(--lavender-soft)';
+      els.compareToggleBtn.style.color = 'var(--ink)';
+      playChime('tap');
+      els.previewModal.classList.remove('hidden');
+      els.closePreviewBtn.focus();
+      await renderPreviewPages();
+    }
+
+    function revokeWorkerBlobUrl() {
+      if (state.workerBlobUrl) {
+        try { URL.revokeObjectURL(state.workerBlobUrl); } catch (_) {}
+        state.workerBlobUrl = null;
+      }
+    }
+
+    function shutdownWorker() {
+      if (state.gsWorker) {
+        try { state.gsWorker.terminate(); } catch (_) {}
+        state.gsWorker = null;
+        state.workerReady = false;
+      }
+      revokeWorkerBlobUrl();
+    }
+
+    function closeAudio() {
+      if (audioCtx) {
+        try { audioCtx.close(); } catch (_) {}
+        audioCtx = null;
+      }
+    }
+
+    function resetAll(releaseWorker = false) {
+      if (state.busy) return false;
+      activeCompressJob++;
+      stopCreep();
+      closePreview();
+      if (releaseWorker) {
+        shutdownWorker();
+        closeAudio();
+      }
+      if (state.downloadUrl) {
+        URL.revokeObjectURL(state.downloadUrl);
+        state.downloadUrl = null;
+      }
+      state.fileName = '';
+      state.origBytes = null;
+      state.outBytes = null;
+      state.outBytesLen = 0;
+      state.alreadyOptimal = false;
+      state.pageCount = null;
+      state.origMeta = null;
+      currentPct = 0;
+      els.fileInput.value = '';
+      els.progressBox.classList.add('hidden');
+      els.statusBanner.classList.add('hidden');
+      els.resultBox.classList.add('hidden');
+      els.resultWarning.classList.add('hidden');
+      els.compressBtn.classList.remove('hidden');
+      els.compressBtn.disabled = false;
+      els.fileView.classList.add('hidden');
+      els.dropView.classList.remove('hidden');
+      updateRamMonitor();
+      return true;
+    }
+
+    function countPdfFeatures(doc) {
+      const { PDFDict, PDFName } = window.PDFLib;
+      const nSubtype = PDFName.of('Subtype');
+      const nEmbeddedFiles = PDFName.of('EmbeddedFiles');
+      const nFileAttachment = PDFName.of('FileAttachment');
+      const nLink = PDFName.of('Link');
+      const nOutlines = PDFName.of('Outlines');
+      const nTitle = PDFName.of('Title');
+      const nParent = PDFName.of('Parent');
+
+      let linkCount = 0;
+      let attachmentCount = 0;
+      let outlineCount = 0;
+      let fieldCount = 0;
+
+      const hasOutlinesRoot = doc.catalog.has(nOutlines);
+      for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+        if (!(obj instanceof PDFDict)) continue;
+        if (obj.get(nSubtype) === nLink) linkCount++;
+        if (obj.has(nEmbeddedFiles) || obj.get(nSubtype) === nFileAttachment) attachmentCount++;
+        if (hasOutlinesRoot && obj.has(nTitle) && obj.has(nParent)) outlineCount++;
+      }
+      if (hasOutlinesRoot && outlineCount === 0) outlineCount = 1;
+
+      try {
+        const form = doc.getForm();
+        if (form) fieldCount = form.getFields().length;
+      } catch (_) {}
+
+      return { linkCount, outlineCount, fieldCount, attachmentCount };
+    }
+
+    async function inspectPdf(bytes) {
+      const info = {
+        pages: null,
+        encrypted: false,
+        signed: false,
+        unverifiedStructure: false,
+        hasTurboJpegs: false,
+        pageGeometry: [],
+        features: { linkCount: 0, outlineCount: 0, fieldCount: 0, attachmentCount: 0 },
+        hasForms: false,
+        hasAttachments: false,
+        hasLinksOrBookmarks: false
+      };
+
+      // Fast head + tail scan (incremental revisions place /ByteRange near EOF)
+      const dec = new TextDecoder('latin1');
+      const head = dec.decode(bytes.subarray(0, Math.min(bytes.length, 200000)));
+      const tail = bytes.length > 200000 ? dec.decode(bytes.subarray(bytes.length - 200000)) : '';
+      const combined = head + '\n' + tail;
+      if (
+        combined.includes('/Type /Sig') ||
+        combined.includes('/ByteRange') ||
+        combined.includes('/SubFilter /adbe.pkcs7') ||
+        combined.includes('/SubFilter /ETSI.') ||
+        combined.includes('/DocMDP')
+      ) {
+        info.signed = true;
+      }
+
+      if (!window.PDFLib) {
+        info.unverifiedStructure = true;
+        return info;
+      }
+
+      try {
+        const { PDFDocument, PDFDict, PDFName, PDFRawStream, PDFArray } = window.PDFLib;
+        const doc = await PDFDocument.load(bytes, { ignoreEncryption: false });
+        const context = doc.context;
+        info.pages = doc.getPageCount();
+        info.pageGeometry = doc.getPages().map(p => ({
+          w: Math.round(p.getWidth()),
+          h: Math.round(p.getHeight()),
+          rot: ((p.getRotation().angle % 360) + 360) % 360
+        }));
+
+        // Check catalog for AcroForm SigFlags, Perms (/DocMDP /UR3), and Outlines
+        const nAcroForm = PDFName.of('AcroForm');
+        const nSigFlags = PDFName.of('SigFlags');
+        const nPerms = PDFName.of('Perms');
+        const nOutlines = PDFName.of('Outlines');
+        const catalog = doc.catalog;
+        if (catalog.has(nPerms)) info.signed = true;
+        const hasOutlinesRoot = catalog.has(nOutlines);
+        const acroRef = catalog.get(nAcroForm);
+        const acroDict = acroRef ? context.lookup(acroRef) : null;
+        if (acroDict instanceof PDFDict && acroDict.has(nSigFlags)) {
+          const sf = Number(String(acroDict.get(nSigFlags)));
+          if (!Number.isNaN(sf) && (sf & 1) !== 0) info.signed = true;
+        }
+
+        // Single-pass scan for signatures, interactive features, AND Turbo-eligible JPEGs
+        const nType = PDFName.of('Type');
+        const nSubtype = PDFName.of('Subtype');
+        const nSig = PDFName.of('Sig');
+        const nFT = PDFName.of('FT');
+        const nByteRange = PDFName.of('ByteRange');
+        const nSubFilter = PDFName.of('SubFilter');
+        const nEmbeddedFiles = PDFName.of('EmbeddedFiles');
+        const nFileAttachment = PDFName.of('FileAttachment');
+        const nLink = PDFName.of('Link');
+        const nTitle = PDFName.of('Title');
+        const nParent = PDFName.of('Parent');
+        const nImage = PDFName.of('Image');
+        const nFilter = PDFName.of('Filter');
+        const nDCT = PDFName.of('DCTDecode');
+
+        let linkCount = 0;
+        let attachmentCount = 0;
+        let outlineCount = 0;
+        let fieldCount = 0;
+
+        for (const [, obj] of context.enumerateIndirectObjects()) {
+          if (obj instanceof PDFRawStream) {
+            if (!info.hasTurboJpegs && obj.contents.byteLength >= 28 * 1024) {
+              const d = obj.dict;
+              if (context.lookup(d.get(nSubtype)) === nImage) {
+                const f = context.lookup(d.get(nFilter));
+                if (f === nDCT || (f instanceof PDFArray && f.size() === 1 && context.lookup(f.get(0)) === nDCT)) {
+                  info.hasTurboJpegs = true;
+                }
+              }
+            }
+            continue;
+          }
+          if (!(obj instanceof PDFDict)) continue;
+          const sfVal = obj.get(nSubFilter) ? String(obj.get(nSubFilter)) : '';
+          const isSigSubFilter = sfVal.startsWith('/adbe.pkcs7') || sfVal.startsWith('/ETSI.') || sfVal.startsWith('/adbe.x509');
+          if (obj.get(nType) === nSig || obj.get(nFT) === nSig || obj.has(nByteRange) || isSigSubFilter) {
+            info.signed = true;
+          }
+          if (obj.get(nSubtype) === nLink) linkCount++;
+          if (obj.has(nEmbeddedFiles) || obj.get(nSubtype) === nFileAttachment) attachmentCount++;
+          if (hasOutlinesRoot && obj.has(nTitle) && obj.has(nParent)) outlineCount++;
+        }
+        if (hasOutlinesRoot && outlineCount === 0) outlineCount = 1;
+
+        try {
+          const form = doc.getForm();
+          if (form) fieldCount = form.getFields().length;
+        } catch (_) {}
+
+        info.features = { linkCount, outlineCount, fieldCount, attachmentCount };
+        info.hasForms = fieldCount > 0;
+        info.hasAttachments = attachmentCount > 0;
+        info.hasLinksOrBookmarks = linkCount > 0 || outlineCount > 0;
+      } catch (err) {
+        const msg = String(err?.message || '').toLowerCase();
+        if (msg.includes('encrypt') || msg.includes('password')) {
+          info.encrypted = true;
+        } else {
+          info.unverifiedStructure = true;
+        }
+      }
+      return info;
+    }
+
+    function buildGsArgs(presetKey, preserveAlpha, override = null) {
+      const base = PRESETS[presetKey];
+      const gsPreset = override?.gsPreset || base.gsPreset;
+      const dpi = override?.dpi || base.dpi;
+      const dsType = override?.dsType || base.dsType;
+      const compat = preserveAlpha ? '1.5' : '1.4';
+      const args = [
+        '-sDEVICE=pdfwrite',
+        `-dCompatibilityLevel=${compat}`,
+        `-dPDFSETTINGS=${gsPreset}`,
+        '-dNOPAUSE',
+        '-dBATCH',
+        '-dSAFER',
+        '-dUseFastColor=true',
+        '-dColorConversionStrategy=/LeaveColorUnchanged',
+        '-dFastWebView=false',
+        ...((presetKey === 'small' || override?.forceJpeg)
+          ? [
+              '-dAutoFilterColorImages=false',
+              '-dColorImageFilter=/DCTEncode',
+              '-dAutoFilterGrayImages=false',
+              '-dGrayImageFilter=/DCTEncode'
+            ]
+          : [
+              '-dAutoFilterColorImages=true',
+              '-dAutoFilterGrayImages=true'
+            ]),
+        '-dDownsampleColorImages=true',
+        `-dColorImageDownsampleType=${dsType}`,
+        `-dColorImageResolution=${dpi}`,
+        '-dDownsampleGrayImages=true',
+        `-dGrayImageDownsampleType=${dsType}`,
+        `-dGrayImageResolution=${dpi}`,
+        '-dColorImageDownsampleThreshold=1.2',
+        '-dGrayImageDownsampleThreshold=1.2',
+        '-dSubsetFonts=true',
+        '-dEmbedAllFonts=true',
+        '-dCompressFonts=true',
+        '-dDetectDuplicateImages=true'
+      ];
+      if (override?.jpegQ) {
+        args.push(`-dJPEGQ=${override.jpegQ}`);
+      }
+      args.push('-sOutputFile=out.pdf', 'in.pdf');
+      return args;
+    }
+
+    function getGsWorker() {
+      if (state.gsWorker) return state.gsWorker;
+      const workerCode = `
+        const GS_BASE = '${GS_BASE}';
+        let factory = null;
+        let wasmBin = null;
+        let initPromise = null;
+
+        async function ensureEngine() {
+          if (factory) return;
+          if (!initPromise) {
+            initPromise = (async () => {
+              const [mod, resp] = await Promise.all([
+                import(GS_BASE + '/gs.mjs'),
+                fetch(GS_BASE + '/gs.wasm').catch(() => null)
+              ]);
+              const fn = mod.default || mod;
+              if (typeof fn !== 'function') throw new Error('Invalid Ghostscript WASM module');
+              factory = fn;
+              if (resp && resp.ok) {
+                wasmBin = new Uint8Array(await resp.arrayBuffer());
+              }
+            })();
+          }
+          try {
+            await initPromise;
+          } catch (err) {
+            initPromise = null;
+            factory = null;
+            wasmBin = null;
+            throw err;
+          }
+        }
+
+        self.onmessage = async (e) => {
+          const { id, type, bytes, args } = e.data;
+          if (type === 'prewarm') {
+            try {
+              await ensureEngine();
+              self.postMessage({ type: 'prewarmed' });
+            } catch (_) {}
+            return;
+          }
+          try {
+            if (!factory) {
+              self.postMessage({ id, type: 'stage', pct: 20, label: 'Loading Ghostscript WASM…' });
+            }
+            await ensureEngine();
+            self.postMessage({ id, type: 'stage', pct: 32, label: 'Compressing images & fonts…' });
+
+            const cfg = {
+              locateFile: (f) => GS_BASE + '/' + f,
+              print: (line) => {
+                const m = /^Page\\s+(\\d+)/i.exec(String(line || '').trim());
+                if (m) self.postMessage({ id, type: 'page', page: Number(m[1]) });
+              },
+              printErr: () => {}
+            };
+            if (wasmBin) cfg.wasmBinary = wasmBin.slice();
+
+            let gs = null;
+            try {
+              gs = await factory(cfg);
+              gs.FS.writeFile('in.pdf', new Uint8Array(bytes));
+              try {
+                gs.callMain(args);
+              } catch (err) {
+                if (!(err && typeof err === 'object' && err.status === 0)) throw err;
+              }
+              const out = new Uint8Array(gs.FS.readFile('out.pdf'));
+              self.postMessage({ id, type: 'done', bytes: out.buffer }, [out.buffer]);
+            } finally {
+              if (gs && gs.FS) {
+                try { gs.FS.unlink('in.pdf'); } catch (_) {}
+                try { gs.FS.unlink('out.pdf'); } catch (_) {}
+              }
+              gs = null;
+            }
+          } catch (err) {
+            self.postMessage({ id, type: 'error', message: String(err && err.message ? err.message : err) });
+          }
+        };
+      `;
+      const blobUrl = URL.createObjectURL(new Blob([workerCode], { type: 'application/javascript' }));
+      state.workerBlobUrl = blobUrl;
+      state.gsWorker = new Worker(blobUrl, { type: 'module' });
+      state.gsWorker.addEventListener('message', (e) => {
+        revokeWorkerBlobUrl();
+        if (e.data && e.data.type === 'prewarmed') state.workerReady = true;
+      });
+      return state.gsWorker;
+    }
+
+    function prewarmWorker() {
+      if (state.gsWorker && state.workerReady) return;
+      try {
+        getGsWorker().postMessage({ type: 'prewarm' });
+      } catch (_) {}
+    }
+
+    function runGhostscript(inputBytes, override = null) {
+      return new Promise((resolve, reject) => {
+        let worker;
+        try {
+          worker = getGsWorker();
+        } catch (err) {
+          reject(err);
+          return;
+        }
+        const jobId = Date.now() + Math.random();
+        const args = buildGsArgs(state.preset, state.preserveAlpha, override);
+
+        // Dynamic timeout scaled by file size (30s to 90s) + instant user cancel
+        const timeoutMs = Math.min(90000, Math.max(30000, 25000 + Math.round((inputBytes.byteLength / (1024 * 1024)) * 4000)));
+        const timeoutId = setTimeout(() => {
+          cleanup();
+          shutdownWorker();
+          reject(new Error('Compression timed out'));
+        }, timeoutMs);
+
+        const cleanup = () => {
+          clearTimeout(timeoutId);
+          if (cancelActiveGs === abortJob) cancelActiveGs = null;
+          worker.removeEventListener('message', onMessage);
+          worker.removeEventListener('error', onError);
+        };
+
+        const abortJob = () => {
+          cleanup();
+          shutdownWorker();
+          reject(new Error('Cancelled by user'));
+        };
+        cancelActiveGs = abortJob;
+
+        const onMessage = (e) => {
+          const msg = e.data;
+          if (!msg || msg.id !== jobId) return;
+          if (msg.type === 'stage') {
+            if (msg.pct >= 30) setJourneyStep(2);
+            setProgress(msg.pct, msg.label);
+          } else if (msg.type === 'page') {
+            setJourneyStep(2);
+            if (state.pageCount > 0) {
+              const pct = Math.min(91, Math.round(32 + (msg.page / state.pageCount) * 59));
+              setProgress(pct, `Shrinking page ${msg.page} of ${state.pageCount}…`);
+              els.step2.textContent = `2. Page ${msg.page}/${state.pageCount}`;
+            } else {
+              setProgress(Math.min(90, currentPct + 5), `Shrinking page ${msg.page}…`);
+            }
+          } else if (msg.type === 'done') {
+            cleanup();
+            state.workerReady = true;
+            resolve({ bytes: new Uint8Array(msg.bytes), engine: 'Ghostscript WASM' });
+          } else if (msg.type === 'error') {
+            cleanup();
+            reject(new Error(msg.message));
+          }
+        };
+        const onError = (err) => {
+          cleanup();
+          shutdownWorker();
+          reject(err);
+        };
+        worker.addEventListener('message', onMessage);
+        worker.addEventListener('error', onError);
+        const copy = inputBytes.slice();
+        worker.postMessage({ id: jobId, bytes: copy.buffer, args }, [copy.buffer]);
+      });
+    }
+
+    // Hardware-accelerated Turbo pass: re-encodes heavy opaque JPEG XObjects via browser native Canvas
+    // (5x-10x faster than WASM; keeps 100% selectable text, vectors, fonts, and alpha-channel SMask images untouched)
+    async function runTurboNative(inputBytes, jpegQ, maxPx, isCancelled = () => false) {
+      if (!window.PDFLib || typeof createImageBitmap !== 'function' || isCancelled()) return null;
+      const { PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFArray, PDFStream } = window.PDFLib;
+      const doc = await PDFDocument.load(inputBytes, { ignoreEncryption: false });
+      if (isCancelled()) return null;
+      const context = doc.context;
+
+      const nSubtype = PDFName.of('Subtype');
+      const nImage = PDFName.of('Image');
+      const nFilter = PDFName.of('Filter');
+      const nDCT = PDFName.of('DCTDecode');
+      const nSMask = PDFName.of('SMask');
+      const nMask = PDFName.of('Mask');
+      const nImageMask = PDFName.of('ImageMask');
+      const nColorSpace = PDFName.of('ColorSpace');
+      const nRGB = PDFName.of('DeviceRGB');
+      const nGray = PDFName.of('DeviceGray');
+      const nICCBased = PDFName.of('ICCBased');
+      const nN = PDFName.of('N');
+      const nDecode = PDFName.of('Decode');
+      const nDecodeParms = PDFName.of('DecodeParms');
+      const nWidth = PDFName.of('Width');
+      const nHeight = PDFName.of('Height');
+      const nLength = PDFName.of('Length');
+      const nBpc = PDFName.of('BitsPerComponent');
+
+      const isJpegFilter = (dict) => {
+        const f = context.lookup(dict.get(nFilter));
+        if (f === nDCT) return true;
+        if (f instanceof PDFArray && f.size() === 1) {
+          return context.lookup(f.get(0)) === nDCT;
+        }
+        return false;
+      };
+
+      const getSafeColorMode = (dict) => {
+        const cs = context.lookup(dict.get(nColorSpace));
+        if (cs === nRGB) return 'rgb';
+        if (cs === nGray) return 'gray';
+        if (cs instanceof PDFArray && cs.size() === 2 && context.lookup(cs.get(0)) === nICCBased) {
+          const iccStream = context.lookup(cs.get(1));
+          if (iccStream instanceof PDFStream) {
+            const n = context.lookup(iccStream.dict.get(nN));
+            if (n instanceof PDFNumber && n.asNumber() === 3) return 'icc3';
+          }
+        }
+        return null; // Skip CMYK, Indexed, Lab, Separation, DeviceN
+      };
+
+      const candidates = [];
+      for (const [ref, obj] of context.enumerateIndirectObjects()) {
+        if (!(obj instanceof PDFRawStream)) continue;
+        const dict = obj.dict;
+        if (context.lookup(dict.get(nSubtype)) !== nImage) continue;
+        if (!isJpegFilter(dict)) continue;
+        // Safety guards: preserve alpha masks, custom Decode/DecodeParms, CMYK/Indexed/Separation/DeviceN
+        if (dict.get(nSMask) || dict.get(nMask) || dict.get(nImageMask)) continue;
+        if (dict.has(nDecode) || dict.has(nDecodeParms)) continue;
+        const colorMode = getSafeColorMode(dict);
+        if (!colorMode) continue;
+        if (obj.contents.byteLength < 28 * 1024) continue;
+        candidates.push({ ref, obj, dict, colorMode });
+      }
+
+      if (!candidates.length) {
+        return null;
+      }
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      let touched = 0;
+
+      try {
+        for (let i = 0; i < candidates.length; i++) {
+          if (isCancelled()) return null;
+          const { ref, obj, dict, colorMode } = candidates[i];
+          try {
+            const blob = new Blob([obj.contents], { type: 'image/jpeg' });
+            // Preserve raw PDF pixel geometry & ICC color values (no EXIF auto-rotation or color shift)
+            const bmp = await createImageBitmap(blob, { imageOrientation: 'none', colorSpaceConversion: 'none' });
+            if (isCancelled() || (bmp.width * bmp.height > MAX_TURBO_PIXELS)) {
+              bmp.close();
+              if (isCancelled()) return null;
+              continue;
+            }
+            const scale = Math.min(1, maxPx / Math.max(bmp.width, bmp.height));
+            const w = Math.max(1, Math.round(bmp.width * scale));
+            const h = Math.max(1, Math.round(bmp.height * scale));
+            canvas.width = w;
+            canvas.height = h;
+            ctx.drawImage(bmp, 0, 0, w, h);
+            bmp.close();
+
+            const outBlob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', jpegQ));
+            if (isCancelled()) return null;
+            if (!outBlob) continue;
+            const newBytes = new Uint8Array(await outBlob.arrayBuffer());
+            if (isCancelled()) return null;
+
+            if (newBytes.byteLength < obj.contents.byteLength * 0.92) {
+              dict.set(nWidth, PDFNumber.of(w));
+              dict.set(nHeight, PDFNumber.of(h));
+              if (colorMode !== 'icc3') {
+                dict.set(nColorSpace, nRGB);
+              }
+              dict.set(nBpc, PDFNumber.of(8));
+              dict.set(nLength, PDFNumber.of(newBytes.byteLength));
+              context.assign(ref, PDFRawStream.of(dict, newBytes));
+              touched++;
+            }
+          } catch (_) {
+            // Keep original image untouched on any decode quirk
+          }
+          candidates[i] = null;
+          if (isCancelled()) return null;
+          const pct = Math.min(86, Math.round(28 + ((i + 1) / candidates.length) * 58));
+          setProgress(pct, `Turbo-shrinking image ${i + 1} of ${candidates.length}…`);
+        }
+      } finally {
+        candidates.length = 0;
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+
+      if (isCancelled()) return null;
+      const out = new Uint8Array(await doc.save({ useObjectStreams: state.preserveAlpha, addDefaultPage: false }));
+      return { bytes: out, touched, engine: 'Turbo Native' };
+    }
+
+    async function runFallback(inputBytes) {
+      if (!window.PDFLib) throw new Error('Local PDF engine unavailable');
+      const doc = await window.PDFLib.PDFDocument.load(inputBytes, { ignoreEncryption: false });
+      const out = new Uint8Array(await doc.save({ useObjectStreams: state.preserveAlpha, addDefaultPage: false }));
+      return { bytes: out, engine: 'Lossless Repack (Fallback)' };
+    }
+
+    function normalizedVisualSize(w, h, rot) {
+      const r = ((rot % 360) + 360) % 360;
+      return (r === 90 || r === 270) ? [h, w] : [w, h];
+    }
+
+    async function verifyPdf(outBytes, origMeta) {
+      if (!window.PDFLib) {
+        return { ok: false, reason: 'PDF verification library unavailable — cannot confirm output integrity' };
+      }
+      try {
+        const doc = await window.PDFLib.PDFDocument.load(outBytes, { ignoreEncryption: false });
+        const pages = doc.getPageCount();
+        if (origMeta?.pages !== null && origMeta?.pages !== undefined && pages !== origMeta.pages) {
+          return { ok: false, reason: `Page count mismatch (${pages} vs ${origMeta.pages})` };
+        }
+        if (origMeta?.pageGeometry?.length === pages) {
+          const outPages = doc.getPages();
+          for (let i = 0; i < pages; i++) {
+            const g = origMeta.pageGeometry[i];
+            const op = outPages[i];
+            const [origW, origH] = normalizedVisualSize(g.w, g.h, g.rot);
+            const [outW, outH] = normalizedVisualSize(
+              Math.round(op.getWidth()),
+              Math.round(op.getHeight()),
+              op.getRotation().angle
+            );
+            if (Math.abs(outW - origW) > 3 || Math.abs(outH - origH) > 3) {
+              return { ok: false, reason: `Page ${i + 1} visual dimensions changed` };
+            }
+          }
+        }
+        const warnings = [];
+        if (origMeta?.features) {
+          const outF = countPdfFeatures(doc);
+          const origF = origMeta.features;
+          if (origF.fieldCount > outF.fieldCount) {
+            warnings.push(`form fields (${outF.fieldCount}/${origF.fieldCount} kept)`);
+          }
+          if (origF.attachmentCount > outF.attachmentCount) {
+            warnings.push(`attachments (${outF.attachmentCount}/${origF.attachmentCount} kept)`);
+          }
+          if (origF.linkCount > outF.linkCount) {
+            warnings.push(`hyperlinks (${outF.linkCount}/${origF.linkCount} kept)`);
+          }
+          if (origF.outlineCount > outF.outlineCount) {
+            warnings.push(`bookmarks (${outF.outlineCount}/${origF.outlineCount} kept)`);
+          }
+        }
+        return { ok: true, pages, warnings };
+      } catch (_) {
+        return { ok: false, reason: 'Compressed output failed readability check' };
+      }
+    }
+
+    let loadToken = 0;
+
+    async function loadSingleFile(file) {
+      if (!file || state.busy) return;
+      if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+        showToast('Please pick a PDF file.');
+        return;
+      }
+      if (file.size > MAX_FILE_BYTES) {
+        showToast(`File exceeds the ${MAX_FILE_MB} MB browser-tab safety limit.`);
+        return;
+      }
+
+      const token = ++loadToken;
+      resetAll(false);
+      playChime('drop');
+
+      let bytes;
+      try {
+        bytes = new Uint8Array(await file.arrayBuffer());
+      } catch (_) {
+        if (token === loadToken) showToast('Could not read that file.');
+        return;
+      }
+      if (token !== loadToken) return;
+
+      const info = await inspectPdf(bytes);
+      if (token !== loadToken) return;
+
+      state.fileName = file.name;
+      state.origBytes = bytes;
+      state.pageCount = info.pages;
+      state.origMeta = info;
+      updateRamMonitor();
+
+      els.fileName.textContent = file.name;
+      els.fileMeta.textContent = `${formatBytes(bytes.byteLength)}${info.pages ? ` · ${info.pages} page${info.pages === 1 ? '' : 's'}` : ''}`;
+
+      els.dropView.classList.add('hidden');
+      els.fileView.classList.remove('hidden');
+
+      if (info.encrypted) {
+        els.statusBanner.textContent = 'This PDF is password-protected. Skipped so we never damage your file.';
+        els.statusBanner.classList.remove('hidden');
+        els.compressBtn.disabled = true;
+      } else if (info.signed) {
+        els.statusBanner.textContent = 'This PDF contains a digital signature or certification lock. Compressing would invalidate it, so it is safely blocked.';
+        els.statusBanner.classList.remove('hidden');
+        els.compressBtn.disabled = true;
+      } else if (info.unverifiedStructure) {
+        els.statusBanner.textContent = 'Could not structurally inspect this PDF (corrupted file or PDF library unavailable). Compression blocked for safety.';
+        els.statusBanner.classList.remove('hidden');
+        els.compressBtn.disabled = true;
+      } else {
+        const notes = [];
+        if (info.hasForms) notes.push('interactive forms');
+        if (info.hasAttachments) notes.push('embedded attachments');
+        if (info.hasLinksOrBookmarks) notes.push('links/bookmarks');
+        if (notes.length) {
+          els.statusBanner.textContent = `Note: This PDF contains ${notes.join(', ')}. Ghostscript rewrites may simplify interactive features—inspect the result before deleting your original.`;
+          els.statusBanner.classList.remove('hidden');
+        }
+        prewarmWorker();
+      }
+    }
+
+    async function compressCurrentPdf() {
+      if (!state.origBytes || state.busy) return;
+      const jobToken = ++activeCompressJob;
+      state.busy = true;
+      els.compressBtn.disabled = true;
+      els.changeFileBtn.disabled = true;
+      els.ramPopoverClearBtn.disabled = true;
+      els.statusBanner.classList.add('hidden');
+      els.resultBox.classList.add('hidden');
+      syncPresetUI();
+
+      try {
+        currentPct = 0;
+        setJourneyStep(1);
+        els.paceHint.textContent = getPaceHint(state.origBytes.byteLength);
+        setProgress(12, `Starting ${PRESETS[state.preset].dpi} DPI engine…`, true);
+        await new Promise(r => setTimeout(r, 0));
+        if (jobToken !== activeCompressJob) return;
+
+        let res;
+        let usedSpecLabel = `${PRESETS[state.preset].dpi} DPI`;
+        let targetHit = false;
+        const canTurbo = Boolean(state.origMeta?.hasTurboJpegs);
+        const targetBytes = state.targetKb > 0 ? state.targetKb * 1024 : 0;
+        const presetCfg = PRESETS[state.preset];
+
+        if (targetBytes > 0 && state.origBytes.byteLength <= targetBytes) {
+          setJourneyStep(2);
+          setProgress(75, `Already under ${state.targetKb >= 1024 ? (state.targetKb / 1024) + ' MB' : state.targetKb + ' KB'}!`);
+          res = { bytes: state.origBytes, engine: 'Already Under Limit' };
+          usedSpecLabel = 'Original';
+          targetHit = true;
+        } else if (targetBytes > 0) {
+          // Pass 1: Fast Turbo Native pass (skipped automatically if PDF has zero JPEGs)
+          setJourneyStep(2);
+          const ratio = targetBytes / state.origBytes.byteLength;
+          const turboQ = ratio < 0.25 ? 0.50 : ratio < 0.5 ? 0.64 : 0.74;
+          const turboPx = ratio < 0.25 ? 1000 : ratio < 0.5 ? 1300 : 1600;
+          let best = null;
+          if (canTurbo) {
+            try {
+              const turbo = await runTurboNative(state.origBytes, turboQ, turboPx, () => jobToken !== activeCompressJob);
+              if (jobToken !== activeCompressJob) return;
+              if (turbo && turbo.bytes.byteLength < state.origBytes.byteLength) {
+                best = turbo;
+                usedSpecLabel = `Max ${turboPx}px`;
+                if (turbo.bytes.byteLength <= targetBytes) targetHit = true;
+              }
+            } catch (_) {}
+          }
+
+          // Pass 2: Capped at 2 adaptive proportional DPI + JPEGQ Ghostscript passes
+          if (!targetHit) {
+            startGentleCreep();
+            let nextDpi = ratio < 0.22 ? 96 : 136;
+            let nextJpegQ = ratio < 0.22 ? 60 : 72;
+            for (let pass = 0; pass < 2; pass++) {
+              if (jobToken !== activeCompressJob) return;
+              const step = {
+                dpi: nextDpi,
+                gsPreset: nextDpi <= 100 ? '/screen' : '/ebook',
+                dsType: nextDpi <= 100 ? '/Subsample' : '/Average',
+                jpegQ: nextJpegQ,
+                forceJpeg: true
+              };
+              setProgress(38 + pass * 22, `Adaptive pass ${pass + 1} (${nextDpi} DPI)…`);
+              try {
+                const attempt = await runGhostscript(state.origBytes, step);
+                if (jobToken !== activeCompressJob) return;
+                if (!best || attempt.bytes.byteLength < best.bytes.byteLength) {
+                  best = attempt;
+                  usedSpecLabel = `${step.dpi} DPI`;
+                }
+                if (attempt.bytes.byteLength <= targetBytes) {
+                  targetHit = true;
+                  break;
+                }
+                const scaleFactor = Math.sqrt(targetBytes / Math.max(1, attempt.bytes.byteLength));
+                const computedDpi = Math.max(72, Math.min(nextDpi - 16, Math.round(nextDpi * scaleFactor)));
+                if (computedDpi < nextDpi) {
+                  nextDpi = computedDpi;
+                  nextJpegQ = Math.max(45, nextJpegQ - 12);
+                } else if (nextJpegQ > 45) {
+                  nextJpegQ = 45;
+                } else {
+                  break;
+                }
+              } catch (gsErr) {
+                if (String(gsErr?.message || '').includes('Cancelled')) throw gsErr;
+                break;
+              }
+            }
+            stopCreep();
+          }
+          res = best || await runFallback(state.origBytes);
+        } else {
+          // Deterministic standard mode: skip Turbo completely when PDF has no JPEGs
+          let turbo = null;
+          setJourneyStep(2);
+          if (canTurbo) {
+            try {
+              turbo = await runTurboNative(state.origBytes, presetCfg.jpegQ, presetCfg.maxPx, () => jobToken !== activeCompressJob);
+            } catch (_) {}
+            if (jobToken !== activeCompressJob) return;
+          }
+
+          const turboSavedRatio = turbo ? (1 - turbo.bytes.byteLength / state.origBytes.byteLength) : 0;
+          if (turbo && turbo.touched > 0 && turboSavedRatio >= 0.12) {
+            res = turbo;
+            usedSpecLabel = `Max ${presetCfg.maxPx}px`;
+          } else {
+            startGentleCreep();
+            try {
+              const gsRes = await runGhostscript(state.origBytes);
+              if (jobToken !== activeCompressJob) return;
+              if (turbo && turbo.bytes.byteLength < gsRes.bytes.byteLength) {
+                res = turbo;
+                usedSpecLabel = `Max ${presetCfg.maxPx}px`;
+              } else {
+                res = gsRes;
+                usedSpecLabel = `${presetCfg.dpi} DPI`;
+              }
+            } catch (gsErr) {
+              if (String(gsErr?.message || '').includes('Cancelled')) throw gsErr;
+              if (turbo) {
+                res = turbo;
+                usedSpecLabel = `Max ${presetCfg.maxPx}px`;
+              } else {
+                res = await runFallback(state.origBytes);
+                usedSpecLabel = 'Repack';
+              }
+            } finally {
+              stopCreep();
+            }
+          }
+        }
+
+        if (jobToken !== activeCompressJob) return;
+        stopCreep();
+        setJourneyStep(3);
+        setProgress(94, 'Verifying pages & visual dimensions…');
+        const check = await verifyPdf(res.bytes, state.origMeta);
+        if (jobToken !== activeCompressJob) return;
+        if (!check.ok) throw new Error(check.reason);
+
+        const origSize = state.origBytes.byteLength;
+        const alreadyOptimal = res.bytes.byteLength >= origSize;
+        state.alreadyOptimal = alreadyOptimal;
+        const finalBytes = alreadyOptimal ? state.origBytes : res.bytes;
+        const finalSize = finalBytes.byteLength;
+        const savedBytes = Math.max(0, origSize - finalSize);
+        const savedPct = alreadyOptimal ? 0 : Math.max(1, Math.round((savedBytes / origSize) * 100));
+
+        if (state.downloadUrl) URL.revokeObjectURL(state.downloadUrl);
+        state.downloadUrl = URL.createObjectURL(new Blob([finalBytes], { type: 'application/pdf' }));
+        state.outBytes = finalBytes;
+        state.outBytesLen = finalSize;
+        updateRamMonitor();
+
+        els.resOrig.textContent = formatBytes(origSize);
+        els.resNew.textContent = formatBytes(finalSize);
+        els.sizeRatioBar.style.width = `${Math.max(8, Math.round((finalSize / origSize) * 100))}%`;
+        els.sizeSavedText.textContent = alreadyOptimal ? 'Original kept untouched' : `${formatBytes(savedBytes)} freed`;
+
+        const targetLabel = state.targetKb >= 1024 ? `${state.targetKb / 1024} MB` : `${state.targetKb} KB`;
+        const chips = [
+          check.pages ? `✓ ${check.pages}/${state.pageCount ?? check.pages} Pages & Dimensions Verified` : '✓ Verified',
+          state.preserveAlpha ? 'PDF 1.5' : 'PDF 1.4',
+          `✓ ${usedSpecLabel}`,
+          ...(state.targetKb > 0 ? [targetHit ? `✓ Target Hit (< ${targetLabel})` : `Best Effort (Above ${targetLabel} Goal)`] : []),
+          alreadyOptimal ? 'Original Retained' : `✓ ${res.engine}`
+        ];
+        els.resChecks.innerHTML = chips.map(c =>
+          `<span class="px-2.5 py-0.5 rounded-full border" style="background-color: var(--card); border-color: var(--border);">${c}</span>`
+        ).join('');
+
+        if (!alreadyOptimal && check.warnings && check.warnings.length > 0) {
+          els.resultWarning.textContent = `Heads up: Compression reduced ${check.warnings.join(', ')}. Inspect with Peek before replacing your original.`;
+          els.resultWarning.classList.remove('hidden');
+        } else {
+          els.resultWarning.classList.add('hidden');
+        }
+
+        const outFileName = state.fileName.replace(/\.pdf$/i, '') + '-compressed.pdf';
+        els.downloadLink.href = state.downloadUrl;
+        els.downloadLink.download = outFileName;
+        els.previewTitle.textContent = outFileName;
+
+        setJourneyStep(4);
+        setProgress(100, 'Verified & ready!');
+        els.progressBox.classList.add('hidden');
+        els.compressBtn.classList.add('hidden');
+        els.resultBox.classList.remove('hidden');
+        animateBadgePct(savedPct);
+        playChime('done');
+        if (!alreadyOptimal) popPastelConfetti();
+      } catch (err) {
+        if (jobToken !== activeCompressJob) return;
+        els.progressBox.classList.add('hidden');
+        const msg = String(err?.message || 'Unknown error');
+        els.statusBanner.textContent = msg.includes('Cancelled')
+          ? 'Compression cancelled. Your original file is untouched.'
+          : `Could not safely compress: ${msg}. Original file is untouched.`;
+        els.statusBanner.classList.remove('hidden');
+        els.compressBtn.classList.remove('hidden');
+        els.compressBtn.disabled = false;
+      } finally {
+        stopCreep();
+        if (jobToken === activeCompressJob) {
+          state.busy = false;
+          els.changeFileBtn.disabled = false;
+          els.ramPopoverClearBtn.disabled = false;
+        }
+      }
+    }
+
+    function applyTheme(dark) {
+      document.documentElement.classList.toggle('dark', dark);
+      els.themeIcon.setAttribute('data-lucide', dark ? 'sun' : 'moon');
+      if (window.lucide) window.lucide.createIcons();
+      try { localStorage.setItem('mochi_theme', dark ? 'dark' : 'light'); } catch (_) {}
+    }
+
+    function applySound(on) {
+      state.soundOn = on;
+      els.soundIcon.setAttribute('data-lucide', on ? 'volume-2' : 'volume-x');
+      if (window.lucide) window.lucide.createIcons();
+      try { localStorage.setItem('mochi_sound', on ? 'on' : 'off'); } catch (_) {}
+    }
+
+    try {
+      applyTheme(localStorage.getItem('mochi_theme') === 'dark');
+      applySound(localStorage.getItem('mochi_sound') !== 'off');
+    } catch (_) {
+      applyTheme(false);
+      applySound(true);
+    }
+
+    // Drop / Browse / Paste events
+    els.dropZone.addEventListener('click', () => els.fileInput.click());
+    els.dropZone.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        els.fileInput.click();
+      }
+    });
+    els.dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      els.dropZone.classList.add('drag-active');
+    });
+    els.dropZone.addEventListener('dragleave', () => els.dropZone.classList.remove('drag-active'));
+    els.dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      els.dropZone.classList.remove('drag-active');
+      const files = e.dataTransfer?.files;
+      if (files && files.length > 1) showToast('1 PDF at a time — loaded the first one.');
+      if (files && files[0]) loadSingleFile(files[0]);
+    });
+
+    els.fileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) loadSingleFile(e.target.files[0]);
+    });
+
+    // Ctrl+V paste PDF support
+    document.addEventListener('paste', (e) => {
+      if (state.busy) return;
+      const items = e.clipboardData?.files;
+      if (items && items[0]) loadSingleFile(items[0]);
+    });
+
+    function syncTargetUI() {
+      document.querySelectorAll('.target-pill').forEach(b =>
+        b.classList.toggle('active', Number(b.dataset.target) === state.targetKb)
+      );
+    }
+
+    // Presets, Portal Size Goal & 1-click Re-compress
+    document.querySelectorAll('.preset-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.preset = btn.dataset.preset;
+        state.targetKb = 0;
+        syncPresetUI();
+        syncTargetUI();
+        playChime('tap');
+      });
+    });
+
+    document.querySelectorAll('.target-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.targetKb = Number(btn.dataset.target);
+        syncTargetUI();
+        playChime('tap');
+      });
+    });
+
+    document.querySelectorAll('[data-recompress]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (state.busy || !state.origBytes) return;
+        state.preset = btn.dataset.recompress;
+        state.targetKb = 0;
+        syncPresetUI();
+        syncTargetUI();
+        playChime('tap');
+        compressCurrentPdf();
+      });
+    });
+
+    els.alphaToggleBtn.addEventListener('click', () => {
+      state.preserveAlpha = !state.preserveAlpha;
+      els.alphaTrack.setAttribute('data-on', String(state.preserveAlpha));
+      els.alphaToggleBtn.setAttribute('aria-checked', String(state.preserveAlpha));
+      playChime('tap');
+    });
+
+    els.compressBtn.addEventListener('click', () => {
+      playChime('tap');
+      compressCurrentPdf();
+    });
+
+    els.cancelCompressBtn.addEventListener('click', () => {
+      if (cancelActiveGs) {
+        cancelActiveGs();
+      } else {
+        activeCompressJob++;
+        stopCreep();
+        state.busy = false;
+        els.progressBox.classList.add('hidden');
+        els.statusBanner.textContent = 'Compression cancelled. Your original file is untouched.';
+        els.statusBanner.classList.remove('hidden');
+        els.compressBtn.classList.remove('hidden');
+        els.compressBtn.disabled = false;
+        els.changeFileBtn.disabled = false;
+        els.ramPopoverClearBtn.disabled = false;
+      }
+      playChime('tap');
+    });
+
+    els.changeFileBtn.addEventListener('click', () => {
+      if (resetAll(false)) {
+        playChime('tap');
+        showToast('PDF cleared — ready for next file.');
+      }
+    });
+
+    els.nextPdfBtn.addEventListener('click', () => {
+      if (resetAll(false)) {
+        playChime('tap');
+        showToast('Cleared — drop your next PDF.');
+      }
+    });
+
+    // Peek Preview Modal (HiDPI pdf.js canvas renderer + Before/After Split Compare + Zoom)
+    els.previewBtn.addEventListener('click', openPdfPreview);
+    els.compareToggleBtn.addEventListener('click', () => {
+      state.compareMode = !state.compareMode;
+      els.compareToggleBtn.textContent = state.compareMode ? 'All Pages' : 'Compare';
+      els.compareToggleBtn.style.backgroundColor = state.compareMode ? 'var(--butter)' : 'var(--lavender-soft)';
+      els.compareToggleBtn.style.color = state.compareMode ? '#26221E' : 'var(--ink)';
+      playChime('tap');
+      renderPreviewPages();
+    });
+    els.zoomInBtn.addEventListener('click', () => {
+      state.previewZoom = Math.min(2, +(state.previewZoom + 0.25).toFixed(2));
+      playChime('tap');
+      renderPreviewPages();
+    });
+    els.zoomOutBtn.addEventListener('click', () => {
+      state.previewZoom = Math.max(0.75, +(state.previewZoom - 0.25).toFixed(2));
+      playChime('tap');
+      renderPreviewPages();
+    });
+    els.closePreviewBtn.addEventListener('click', closePreview);
+    els.previewModal.addEventListener('click', (e) => {
+      if (e.target === els.previewModal) closePreview();
+    });
+
+    // RAM Shield Popover
+    function setRamPopoverOpen(open) {
+      els.ramPopover.classList.toggle('hidden', !open);
+      els.ramPillBtn.setAttribute('aria-expanded', String(open));
+    }
+    els.ramPillBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      updateRamMonitor();
+      setRamPopoverOpen(els.ramPopover.classList.contains('hidden'));
+      playChime('tap');
+    });
+    els.closeRamPopoverBtn.addEventListener('click', () => setRamPopoverOpen(false));
+    els.ramPopoverClearBtn.addEventListener('click', () => {
+      setRamPopoverOpen(false);
+      if (resetAll(true)) {
+        showToast('Buffers & worker cleared.');
+      } else {
+        showToast('Wait for compression to finish first.');
+      }
+    });
+    document.addEventListener('click', (e) => {
+      if (!els.ramPopover.classList.contains('hidden') && !els.ramPopover.contains(e.target) && e.target !== els.ramPillBtn) {
+        setRamPopoverOpen(false);
+      }
+    });
+
+    // Escape key closes modal/popover
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closePreview();
+        setRamPopoverOpen(false);
+      }
+    });
+
+    els.soundBtn.addEventListener('click', () => {
+      applySound(!state.soundOn);
+      if (state.soundOn) playChime('tap');
+      showToast(state.soundOn ? 'Cozy chimes on' : 'Sounds muted');
+    });
+
+    els.themeBtn.addEventListener('click', () => {
+      applyTheme(!document.documentElement.classList.contains('dark'));
+      playChime('tap');
+    });
+
+    els.dropLimitHint.textContent = `Processed locally in your tab · Max ${MAX_FILE_MB} MB`;
+    syncPresetUI();
+    updateRamMonitor();
+    if (window.lucide) window.lucide.createIcons();
+  </script>
+</body>
+</html>
